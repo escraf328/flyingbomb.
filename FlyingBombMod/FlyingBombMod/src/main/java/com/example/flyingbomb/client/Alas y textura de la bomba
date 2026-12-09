@@ -1,0 +1,311 @@
+package com.example.flyingbomb.client;
+
+import com.example.flyingbomb.FlyingBombMod;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = FlyingBombMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public class ClientModEvents {
+
+    @SubscribeEvent
+    public static void registerLayers(EntityRenderersEvent.RegisterLayerDefinitions event) {
+        event.registerLayerDefinition(FlyingBombModel.LAYER, FlyingBombModel::createBodyLayer);
+    }
+
+    @SubscribeEvent
+    public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(FlyingBombMod.FLYING_BOMB.get(), FlyingBombRenderer::new);
+    }
+}
+
+package com.example.flyingbomb.client;
+
+import com.example.flyingbomb.FlyingBombMod;
+import com.example.flyingbomb.entity.FlyingBombEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+
+/** Bomba negra (cubo) con mecha arriba y dos alas a los lados que aletean. */
+public class FlyingBombModel extends EntityModel<FlyingBombEntity> {
+
+    public static final ModelLayerLocation LAYER =
+            new ModelLayerLocation(new ResourceLocation(FlyingBombMod.MODID, "flying_bomb"), "main");
+
+    private final ModelPart root;
+    private final ModelPart leftWing;
+    private final ModelPart rightWing;
+
+    public FlyingBombModel(ModelPart root) {
+        this.root = root;
+        this.leftWing = root.getChild("left_wing");
+        this.rightWing = root.getChild("right_wing");
+    }
+
+    public static LayerDefinition createBodyLayer() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition part = mesh.getRoot();
+
+        // Cuerpo de la bomba (8x8x8)
+        part.addOrReplaceChild("body",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.0F, -4.0F, -4.0F, 8.0F, 8.0F, 8.0F),
+                PartPose.offset(0.0F, 18.0F, 0.0F));
+
+        // Mecha encima del cuerpo
+        part.addOrReplaceChild("fuse",
+                CubeListBuilder.create().texOffs(0, 16).addBox(-1.0F, -8.0F, -1.0F, 2.0F, 4.0F, 2.0F),
+                PartPose.offset(0.0F, 18.0F, 0.0F));
+
+        // Alas (planas, giran sobre el eje Z para aletear)
+        part.addOrReplaceChild("left_wing",
+                CubeListBuilder.create().texOffs(32, 0).addBox(0.0F, -4.0F, -0.5F, 8.0F, 8.0F, 1.0F),
+                PartPose.offset(3.0F, 18.0F, 0.0F));
+        part.addOrReplaceChild("right_wing",
+                CubeListBuilder.create().texOffs(32, 0).mirror().addBox(-8.0F, -4.0F, -0.5F, 8.0F, 8.0F, 1.0F),
+                PartPose.offset(-3.0F, 18.0F, 0.0F));
+
+        return LayerDefinition.create(mesh, 64, 32);
+    }
+
+    @Override
+    public void setupAnim(FlyingBombEntity bomb, float limbSwing, float limbSwingAmount,
+                          float ageInTicks, float netHeadYaw, float headPitch) {
+        // Aletea más rápido cuando ya está pegada a un jugador
+        float speed = bomb.isAttached() ? 1.7F : 1.0F;
+        float flap = Mth.sin(ageInTicks * 0.9F * speed) * 0.65F;
+        this.leftWing.zRot = flap;
+        this.rightWing.zRot = -flap;
+    }
+
+    @Override
+    public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight,
+                               int packedOverlay, float red, float green, float blue, float alpha) {
+        this.root.render(poseStack, buffer, packedLight, packedOverlay, red, green, blue, alpha);
+    }
+}
+
+package com.example.flyingbomb.client;
+
+import com.example.flyingbomb.entity.FlyingBombEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+
+/** Dibuja la bomba voladora con su modelo (cuerpo, mecha y alas que aletean). */
+public class FlyingBombRenderer extends MobRenderer<FlyingBombEntity, FlyingBombModel> {
+
+    public FlyingBombRenderer(EntityRendererProvider.Context context) {
+        super(context, new FlyingBombModel(context.bakeLayer(FlyingBombModel.LAYER)), 0.35F);
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(FlyingBombEntity entity) {
+        return FlyingBombTexture.get();
+    }
+
+    @Override
+    protected void scale(FlyingBombEntity bomb, PoseStack pose, float partialTick) {
+        float s = 1.4F;   // tamaño de la bomba
+        if (bomb.isAttached()) {
+            float age = bomb.tickCount + partialTick;
+            s *= 1.0F + Mth.sin(age * 1.3F) * 0.06F;   // late cuando está pegada
+        }
+        pose.scale(s, s, s);
+    }
+
+    @Override
+    protected float getFlipDegrees(FlyingBombEntity entity) {
+        return 0.0F;   // al morir no se voltea
+    }
+}
+
+package com.example.flyingbomb.client;
+
+import com.example.flyingbomb.FlyingBombMod;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * Textura de la bomba dibujada por código (64x32), así no hace falta subir ningún .png.
+ * Cuerpo negro, mecha con chispa naranja y alas grises con borde en forma de plumas.
+ */
+public final class FlyingBombTexture {
+
+    private static ResourceLocation location;
+
+    private FlyingBombTexture() {
+    }
+
+    public static ResourceLocation get() {
+        TextureManager manager = Minecraft.getInstance().getTextureManager();
+        if (location == null || manager.getTexture(location, null) == null) {
+            NativeImage image = new NativeImage(NativeImage.Format.RGBA, 64, 32, true);
+            paint(image);
+            location = manager.register(FlyingBombMod.MODID + "_flying_bomb", new DynamicTexture(image));
+        }
+        return location;
+    }
+
+    // '.' = transparente, 'W' = claro, 'g' = medio, 'd' = oscuro
+    private static final String[] WING = {
+            "..ggg...",
+            ".gWWWgg.",
+            "gWWWWWWg",
+            "gWWWWWWg",
+            "gWWWWWWd",
+            ".gWWgWgd",
+            "..gd.gd.",
+            "........"
+    };
+
+    private static void paint(NativeImage img) {
+        int body = rgba(24, 24, 28, 255);
+        int shadow = rgba(10, 10, 12, 255);
+        int shine = rgba(80, 80, 94, 255);
+
+        // ----- Cuerpo (0,0)-(32,16) -----
+        fill(img, 0, 0, 32, 16, body);
+        fill(img, 0, 14, 32, 16, shadow);        // sombra abajo en los lados
+        fill(img, 10, 10, 13, 11, shine);        // brillo en la cara frontal
+        fill(img, 10, 11, 11, 13, shine);
+        fill(img, 18, 10, 20, 11, shine);        // brillo en el lado
+        fill(img, 9, 1, 12, 2, shine);           // brillo arriba
+        fill(img, 9, 2, 10, 3, shine);
+
+        // ----- Mecha (0,16)-(8,22) -----
+        fill(img, 0, 16, 8, 22, rgba(92, 70, 48, 255));
+        fill(img, 0, 19, 8, 20, rgba(60, 45, 30, 255));
+        fill(img, 4, 16, 6, 18, rgba(40, 30, 20, 255));
+        fill(img, 2, 16, 4, 18, rgba(255, 150, 30, 255));   // chispa
+        setPixel(img, 2, 16, rgba(255, 225, 90, 255));
+
+        // ----- Alas (32,0)-(50,9) -----
+        fill(img, 32, 0, 50, 9, rgba(170, 170, 180, 255));
+        drawWing(img, 33, 1, false);
+        drawWing(img, 42, 1, true);
+    }
+
+    private static void drawWing(NativeImage img, int x0, int y0, boolean reverse) {
+        for (int r = 0; r < 8; r++) {
+            String row = WING[r];
+            for (int c = 0; c < 8; c++) {
+                char ch = row.charAt(reverse ? 7 - c : c);
+                int color;
+                switch (ch) {
+                    case 'W' -> color = rgba(228, 228, 234, 255);
+                    case 'g' -> color = rgba(170, 170, 180, 255);
+                    case 'd' -> color = rgba(115, 115, 128, 255);
+                    default -> color = rgba(0, 0, 0, 0);
+                }
+                setPixel(img, x0 + c, y0 + r, color);
+            }
+        }
+    }
+
+    private static int rgba(int r, int g, int b, int a) {
+        return (a << 24) | (b << 16) | (g << 8) | r;   // formato ABGR de NativeImage
+    }
+
+    private static void setPixel(NativeImage img, int x, int y, int color) {
+        img.setPixelRGBA(x, y, color);
+    }
+
+    private static void fill(NativeImage img, int x0, int y0, int x1, int y1, int color) {
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                img.setPixelRGBA(x, y, color);
+            }
+        }
+    }
+}
+
+package com.example.flyingbomb.client;
+
+import com.example.flyingbomb.FlyingBombMod;
+import com.example.flyingbomb.entity.FlyingBombEntity;
+import com.example.flyingbomb.network.SpacePressPacket;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.Input;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+/**
+ * - Detecta cada nueva pulsación de ESPACIO mientras tienes una bomba pegada.
+ * - Mientras tengas una bomba pegada NO te puedes mover (ni caminar, ni saltar, ni agacharte).
+ */
+@Mod.EventBusSubscriber(modid = FlyingBombMod.MODID, value = Dist.CLIENT)
+public class ClientInputHandler {
+
+    private static boolean wasDown = false;
+
+    public static boolean hasBomb(Player player) {
+        return !player.level().getEntitiesOfClass(FlyingBombEntity.class,
+                player.getBoundingBox().inflate(4.0D),
+                e -> e.getAttachedId() == player.getId()).isEmpty();
+    }
+
+    /** Anula las teclas de movimiento mientras tengas la bomba encima. */
+    @SubscribeEvent
+    public static void onMovementInput(MovementInputUpdateEvent event) {
+        if (hasBomb(event.getEntity())) {
+            Input input = event.getInput();
+            input.up = false;
+            input.down = false;
+            input.left = false;
+            input.right = false;
+            input.forwardImpulse = 0.0F;
+            input.leftImpulse = 0.0F;
+            input.jumping = false;
+            input.shiftKeyDown = false;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null) {
+            wasDown = false;
+            return;
+        }
+
+        boolean bomb = hasBomb(player);
+
+        if (bomb) {
+            // frena el impulso que llevaras (conserva la caída)
+            Vec3 m = player.getDeltaMovement();
+            player.setDeltaMovement(0.0D, m.y, 0.0D);
+            player.setSprinting(false);
+        }
+
+        boolean down = mc.options.keyJump.isDown();
+        if (down && !wasDown && bomb) {
+            FlyingBombMod.CHANNEL.sendToServer(new SpacePressPacket());
+        }
+        wasDown = down;
+    }
+}
