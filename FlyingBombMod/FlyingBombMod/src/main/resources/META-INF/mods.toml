@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="flyingbomb"
+version="1.0.0"
+displayName="Flying Bomb (Desafio 3)"
+description='''
+Bombas voladoras que te persiguen, se te pegan en la cabeza y explotan en 5 segundos
+si no pulsas ESPACIO 15 veces.
+'''
+
+[[dependencies.flyingbomb]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.flyingbomb]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"
