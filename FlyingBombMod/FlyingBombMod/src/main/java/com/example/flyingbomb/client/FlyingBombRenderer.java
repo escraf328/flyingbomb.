@@ -47,8 +47,8 @@ public class FlyingBombRenderer extends EntityRenderer<FlyingBombEntity> {
         pose.mulPose(Axis.YP.rotationDegrees(90.0F));
 
         boolean flash = bomb.isAttached() && (bomb.getFuse() / 5) % 2 == 0;
-        TntMinecartRenderer.renderWhiteSolidBlock(this.blockRenderer,
-                Blocks.TNT.defaultBlockState(), buffer, light, flash);
+            TntMinecartRenderer.renderWhiteSolidBlock(this.blockRenderer,
+                Blocks.TNT.defaultBlockState(), pose, buffer, light, flash);
 
         pose.popPose();
         super.render(bomb, yaw, partialTick, pose, buffer, light);
