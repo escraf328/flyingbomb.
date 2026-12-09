@@ -169,9 +169,7 @@ public class FlyingBombEntity extends Monster {
     }
 
     private void sendHint(Player player) {
-        float seconds = Math.max(0, getFuse()) / 20.0F;
-        player.displayClientMessage(Component.literal(
-                String.format("¡Pulsa ESPACIO! Faltan %d  (%.1fs)", getPressesLeft(), seconds)), true);
+        // El aviso ahora se dibuja en pantalla (tecla ESPACIO) y no muestra cuántas pulsaciones faltan.
     }
 
     /** Llamado desde el servidor cuando el jugador pulsa espacio. */
